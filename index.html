@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Урок: СПП с придаточным определительным</title>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
+
+    <style>
+        :root { --prm: #4a90e2; --sec: #2ecc71; --bg: #f8f9fa; }
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background: var(--bg); color: #333; margin: 0; padding: 20px; }
+        .container { max-width: 1000px; margin: 0 auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); }
+        .hidden { display: none; }
+        
+        h1, h2, h3 { text-align: center; color: #2c3e50; }
+        .theme-header { color: #7f8c8d; font-style: italic; margin-bottom: 30px; text-align: center; font-size: 1.2em; }
+
+        /* Таблица самооценивания */
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { border: 1px solid #dee2e6; padding: 12px; text-align: left; }
+        th { background: #f1f4f9; }
+        .center { text-align: center; }
+        
+        /* Кнопки */
+        .btn { padding: 12px 28px; border: none; border-radius: 8px; cursor: pointer; font-size: 16px; font-weight: bold; transition: 0.3s; }
+        .btn-teacher { background: var(--prm); color: white; }
+        .btn-student { background: var(--sec); color: white; }
+        .btn:hover { opacity: 0.9; transform: scale(1.02); }
+
+        /* Карточки учителя */
+        .results-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 20px; margin-top: 30px; }
+        .student-card { background: white; border: 1px solid #e0e0e0; border-radius: 15px; padding: 20px; text-align: center; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+        .score-circle { width: 70px; height: 70px; border-radius: 50%; background: var(--prm); color: white; display: flex; align-items: center; justify-content: center; margin: 15px auto; font-size: 1.3em; font-weight: bold; }
+
+        .total-banner { background: #2c3e50; color: white; padding: 25px; border-radius: 10px; margin-top: 40px; text-align: center; font-size: 1.5em; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="role-screen">
+        <h1>Добро пожаловать на урок</h1>
+        <div class="theme-header">Тема: Рациональное использование природных ресурсов. СПП с придаточным определительным.</div>
+        <div style="display: flex; justify-content: center; gap: 20px;">
+            <button class="btn btn-teacher" onclick="enterAsTeacher()">Выбрать роль: Учитель</button>
+            <button class="btn btn-student" onclick="enterAsStudent()">Выбрать роль: Ученик</button>
+        </div>
+    </div>
+
+    <div id="student-screen" class="hidden">
+        <h2>Лист самооценивания</h2>
+        <div style="margin-bottom: 20px;">
+            <label style="font-weight: bold;">Ф.И. ученика: </label>
+            <input type="text" id="student-name" placeholder="Введите имя и фамилию" style="padding: 10px; width: 300px; border: 1px solid #ccc; border-radius: 4px;">
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th style="width: 5%;" class="center">№</th>
+                    <th style="width: 80%;">Задание / Дескрипторы (критерии успеха)</th>
+                    <th style="width: 15%;" class="center">Балл (0/1)</th>
+                </tr>
+            </thead>
+            <tbody id="assessment-body">
+                </tbody>
+        </table>
+
+        <div style="text-align: center; margin-top: 30px;">
+            <button class="btn btn-student" id="submit-btn" onclick="submitResult()">Завершить и отправить учителю</button>
+        </div>
+
+        <div id="student-thanks" class="hidden">
+            <div class="total-banner" style="background: var(--sec);">
+                Твой результат: <span id="final-percent">0</span>% усвоенных знаний
+            </div>
+        </div>
+    </div>
+
+    <div id="teacher-screen" class="hidden">
+        <h2>Результаты учеников в реальном времени</h2>
+        <div id="results-container" class="results-grid">
+            </div>
+        <div style="text-align: center; margin-top: 40px;">
+            <button class="btn btn-teacher" onclick="calculateGroupTotal()">Вывести общие показатели знаний по группе</button>
+            <button class="btn" style="background: #e74c3c; color: white;" onclick="resetClassData()">Сбросить урок</button>
+        </div>
+        <div id="group-summary" class="hidden">
+            <div class="total-banner" id="group-text"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- 1. НАСТРОЙКИ FIREBASE (Вставьте ваши данные из консоли Firebase) ---
+    // For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "AIzaSyBHLOlipWZc93sVnmsJRLM0YvR0COnQ-0w",
+  authDomain: "samoozenka-urok.firebaseapp.com",
+  databaseURL: "https://samoozenka-urok-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "samoozenka-urok",
+  storageBucket: "samoozenka-urok.firebasestorage.app",
+  messagingSenderId: "664523377850",
+  appId: "1:664523377850:web:259def9789ca0d75a40683",
+  measurementId: "G-F1R9L2TD69"
+};
+
+    firebase.initializeApp(firebaseConfig);
+    const database = firebase.database();
+
+    // --- 2. ДАННЫЕ ЛИСТА САМООЦЕНИВАНИЯ ---
+    const criteria = [
+        "1. Я правильно нашёл в тексте слова, от которых задаётся вопрос к придаточной части.",
+        "1. Я верно определил, каким членом предложения являются слова которое, что, который, и подчеркнул их.",
+        "1. Я безошибочно нарисовал схемы предложений, указав стрелки и вопросы.",
+        "2. Я логично соединил материалы, чтобы получить итог с правильным использованием природных ресурсов.",
+        "2. Я правильно составил из карточек сложноподчинённое предложение с придаточным определительным.",
+        "2. Я правильно расставил все запятые между главными и придаточными частями.",
+        "2. Я безошибочно нарисовал схемы предложений, указав стрелки и вопросы.",
+        "3. Я сформулировал проблему и предложил несколько способов её решения.",
+        "3. Я сравнил варианты, выделил плюсы и минусы и выбрал самое удачное решение.",
+        "3. Я чётко и пошагово расписал, как воплотить выбранную идею в жизнь."
+    ];
+
+    // --- 3. ФУНКЦИИ УЧЕНИКА ---
+    function enterAsStudent() {
+        document.getElementById('role-screen').classList.add('hidden');
+        document.getElementById('student-screen').classList.remove('hidden');
+        const tbody = document.getElementById('assessment-body');
+        tbody.innerHTML = ''; // Очистка перед заполнением
+        
+        criteria.forEach((text, index) => {
+            tbody.innerHTML += `
+                <tr>
+                    <td class="center">${index + 1}</td>
+                    <td>${text}</td>
+                    <td class="center">
+                        <select class="score-input" style="padding: 5px 10px; font-size: 15px; border-radius: 4px;">
+                            <option value="0">0</option>
+                            <option value="1">1</option>
+                        </select>
+                    </td>
+                </tr>
+            `;
+        });
+    }
+
+    function submitResult() {
+        const name = document.getElementById('student-name').value.trim();
+        if (!name) return alert("Пожалуйста, введите ваше имя и фамилию!");
+
+        const scores = document.querySelectorAll('.score-input');
+        let total = 0;
+        scores.forEach(s => total += parseInt(s.value));
+
+        // Вычисляем процент (максимум 10 баллов)
+        const percent = Math.round((total / 10) * 100);
+
+        // Отправка в Firebase под уникальным ключом урока (например, lesson_ecology)
+        database.ref('lesson_ecology/').push({
+            studentName: name,
+            resultPercent: percent
+        }).then(() => {
+            document.getElementById('submit-btn').classList.add('hidden');
+            document.getElementById('student-thanks').classList.remove('hidden');
+            document.getElementById('final-percent').innerText = percent;
+        }).catch(err => {
+            alert("Ошибка отправки данных: " + err.message);
+        });
+    }
+
+    // --- 4. ФУНКЦИИ УЧИТЕЛЯ ---
+    function enterAsTeacher() {
+        document.getElementById('role-screen').classList.add('hidden');
+        document.getElementById('teacher-screen').classList.remove('hidden');
+
+        // Слушаем изменения в Firebase в реальном времени конкретно для этого урока
+        database.ref('lesson_ecology/').on('value', (snapshot) => {
+            const data = snapshot.val();
+            const container = document.getElementById('results-container');
+            container.innerHTML = '';
+            
+            if (data) {
+                Object.values(data).forEach(res => {
+                    container.innerHTML += `
+                        <div class="student-card">
+                            <div style="font-weight: bold; min-height: 40px; display: flex; align-items: center; justify-content: center;">${res.studentName}</div>
+                            <div class="score-circle">${res.resultPercent}%</div>
+                        </div>
+                    `;
+                });
+            }
+        });
+    }
+
+    function calculateGroupTotal() {
+        database.ref('lesson_ecology/').once('value', (snapshot) => {
+            const data = snapshot.val();
+            if (!data) return alert("Пока нет ни одного результата!");
+            
+            const results = Object.values(data);
+            const sum = results.reduce((acc, curr) => acc + curr.resultPercent, 0);
+            const average = (sum / results.length).toFixed(1);
+
+            const summaryDiv = document.getElementById('group-summary');
+            document.getElementById('group-text').innerText = `Группа усвоила урок на ${average}%`;
+            summaryDiv.classList.remove('hidden');
+        });
+    }
+
+    function resetClassData() {
+        if(confirm("Вы уверены, что хотите удалить все текущие результаты учеников по этой теме?")) {
+            database.ref('lesson_ecology/').remove();
+            document.getElementById('group-summary').classList.add('hidden');
+        }
+    }
+</script>
+</body>
+</html>
